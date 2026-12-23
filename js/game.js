@@ -105,6 +105,12 @@ ENEMY_BOSS_IMG.onload = () => { enemyBossReady = true; };
 ENEMY_BOSS_IMG.onerror = () => { enemyBossReady = false; };
 __duckQueueAsset(ENEMY_BOSS_IMG,"../assets/enemy_boss.png","defer");
 
+const ENEMY_ROCK_IMG = new Image();
+let enemyRockReady = false;
+ENEMY_ROCK_IMG.onload = () => { enemyRockReady = true; };
+ENEMY_ROCK_IMG.onerror = () => { enemyRockReady = false; };
+__duckQueueAsset(ENEMY_ROCK_IMG,"./assets/rock_projectile.png?v=20261223-rockart","critical");
+
 const DUCK_IMG = new Image();
 DUCK_IMG.onload = () => { window.__duckReady = true; };
 DUCK_IMG.onerror = () => { window.__duckReady = false; };
@@ -656,7 +662,7 @@ function makeCovers(){
   covers=[];
   if(stage<2)return;
   const P=[
-   [[.25,.58,56,25,'sand'],[.72,.55,58,25,'concrete'],[.47,.69,48,28,'crate']],
+   [[.20,.58,48,27,'barrel'],[.80,.58,56,25,'sand']],
    [[.20,.62,48,27,'barrel'],[.78,.64,56,25,'sand'],[.46,.53,50,25,'trap']],
    [[.28,.55,58,25,'concrete'],[.70,.58,48,28,'crate'],[.52,.72,52,25,'sand']],
    [[.20,.55,50,25,'trap'],[.78,.55,48,27,'barrel'],[.34,.70,50,28,'crate'],[.68,.72,56,25,'sand']],
@@ -905,12 +911,13 @@ function startStage(n){
   window.__duckBattleRewardGranted=false;
   window.__duckLastBattleItemReward=null;
   stage=n;
+  perfect=0; // PERFECT 횟수는 스테이지별로 집계한다.
   window.__duckStage=stage;
   window.__selectedDuckStage=stage;
   kills=0;
   boss=(stage%5===0);
   // V50: 출시용 초반 밸런스. 6~20은 적 수가 갑자기 튀지 않도록 완만하게 증가한다.
-  const stageEnemyCounts={6:10,7:10,8:11,9:12,11:12,12:13,13:13,14:14,16:14,17:15,18:15,19:16};
+  const stageEnemyCounts={6:10,7:10,8:11,9:12,11:12,12:13,13:13,14:14,16:13,17:13,18:14,19:15};
   total=boss?1:(stageEnemyCounts[stage]||Math.min(16,7+Math.floor(stage*.8)));
   clearTimer=0;
   gate=false;
@@ -946,7 +953,13 @@ function startStage(n){
       5:['normal','sniper','normal'],
       10:['normal','sniper','fast'],
       15:['normal','sniper','tank','fast'],
-      20:['normal','sniper','tank','charger']
+      20:['normal','sniper','tank','charger'],
+      25:['normal','sniper'],
+      30:['normal','fast'],
+      35:['normal','sniper','tank'],
+      40:['normal','fast','charger'],
+      45:['normal','sniper','bomber'],
+      50:['normal','sniper','tank','charger']
     };
     const supportTypes=bossSupports[stage]||[];
     for(let i=0;i<supportTypes.length;i++) spawnEnemy(i,{forcedType:supportTypes[i], bossSupport:true});
@@ -1052,7 +1065,8 @@ function spawnEnemy(i,opts){
     type,x:xPos,y:yPos,r:radius,
     hp:Math.max(1,Math.round(baseHp*difficulty)),max:Math.max(1,Math.round(baseHp*difficulty)),
     speed:baseSpeed*(1+Math.min(.48,(stage-1)*.018)),
-    fire:(.7+Math.random()*1.5)/(1+Math.min(.42,(stage-1)*.018)),
+    // V51: 10스테이지 이후 첫 공격이 너무 빨리 겹치지 않도록 초기 대기시간 확보.
+    fire:(.7+Math.random()*1.5)/(1+Math.min(.42,(stage-1)*.018))*(stage>=11?1.15:1),
     baseFire,telegraph:0,patternIndex:0,phase:Math.random()*6.28,moveFx:0,chargeTimer:0
   });
 }
@@ -1134,8 +1148,9 @@ function enemyShoot(e){
       for(let i=0;i<3;i++) setTimeout(()=>{if(running&&!paused&&e&&!e.dead){const a=Math.atan2(player.y-e.y,player.x-e.x);addRock(a,speed*1.16,10);}},i*135);
     }else{
       if(attack===0 || attack===2){
-        bossPatternLabel='BOSS · 광역 7연탄'; bossPatternTimer=.7;
-        for(let i=-3;i<=3;i++) addRock(base+i*.13,speed*1.12,10);
+        const fanRange=stage>=11?2:3;
+        bossPatternLabel=stage>=11?'BOSS · 광역 5연탄':'BOSS · 광역 7연탄'; bossPatternTimer=.7;
+        for(let i=-fanRange;i<=fanRange;i++) addRock(base+i*.13,speed*1.12,10);
       }else{
         bossPatternLabel='BOSS · 직격 강탄'; bossPatternTimer=.7;
         addRock(base,speed*1.55,14); addRock(base-.16,speed*1.10,9); addRock(base+.16,speed*1.10,9);
@@ -1148,7 +1163,8 @@ function enemyShoot(e){
   }else if(e.type==='charger'){
     // 돌진 적은 전조 후 플레이어 방향으로 한 번 강하게 돌진한다.
     e.chargeTimer=.75;
-    addRock(base-.07,speed*1.12,9); addRock(base+.07,speed*1.12,9);
+    if(stage>=11) addRock(base,speed*1.12,9);
+    else { addRock(base-.07,speed*1.12,9); addRock(base+.07,speed*1.12,9); }
   }else if(e.type==='shield'){
     // 방패병: 던진 직후 1초간 방패를 내려 약점이 열린다.
     addRock(base,speed,11);
@@ -1159,9 +1175,11 @@ function enemyShoot(e){
     const bs=speed*.78, L=Math.hypot(player.x-e.x,player.y-e.y);
     addRock(base,bs,13,{bomber:true,explosive:true,tx:player.x,ty:player.y,fuse:L/bs+.25});
   }else if(e.type==='fast' && stage>=4){
-    addRock(base-.10,speed*1.08,9); addRock(base+.10,speed*1.08,9);
+    if(stage>=11) addRock(base,speed*1.08,9);
+    else { addRock(base-.10,speed*1.08,9); addRock(base+.10,speed*1.08,9); }
   }else if(e.type==='normal' && stage>=7){
-    addRock(base-.075,speed,10); addRock(base+.075,speed,10);
+    if(stage>=11) addRock(base,speed,10);
+    else { addRock(base-.075,speed,10); addRock(base+.075,speed,10); }
   }else addRock(base,speed*(e.elite?1.08:1),10);
 }
 function combatImpactFx(e,damage,dead){
@@ -1226,8 +1244,8 @@ function hitEnemy(e,damage=1){
 
 // 패링 판정 튜닝 값 (숫자만 바꾸면 난이도가 바뀝니다)
 // perfectBand: 돌이 '피격 거리' 바깥으로 이 거리 안에 있을 때 PERFECT (px). 성장 패링 스탯으로 최대 +perfectBandMax
-// whiffLock: 돌이 범위 안에 없는데 눌렀을 때 패링이 막히는 시간(초). 0이면 꺼짐 (켜면 연타가 우연히 PERFECT 구간에 걸릴 수 있어 기본 꺼둠)
-const PARRY_TUNE={perfectBand:16,perfectBandMax:8,whiffLock:0};
+// whiffLock: 돌이 패링 범위 밖일 때 헛누름으로 발생하는 짧은 재입력 제한(초).
+const PARRY_TUNE={perfectBand:16,perfectBandMax:8,whiffLock:.45,autoFire:1.6,normalDmg:.5,perfectDmg:2,pierce:1};
 function perfectThresholdFor(r){
   const hitR=((r&&r.r)||10)+(player.r||24); // 돌이 실제로 나를 맞히는 거리
   return hitR + (PARRY_TUNE.perfectBand + Math.min(PARRY_TUNE.perfectBandMax,Math.max(0,(player.growth?.parry||20)-20)*0.13))*(player.leaderWide?(1+.35*leaderScale(leaderLevel('rabbit'))):1);
@@ -1245,7 +1263,7 @@ function parryAt(x,y,manual){
     const d=Math.hypot(r.x-player.x,r.y-player.y);
     if(d<=range && d<bestD){ best=r; bestD=d; }
   }
-  if(!best){ if(manual && TUT.active) tutWhiff(); if(manual && PARRY_TUNE.whiffLock>0) player.parryCd=Math.max(player.parryCd||0,PARRY_TUNE.whiffLock); return false; }
+  if(!best){ if(manual && TUT.active) tutWhiff(); if(manual && !TUT.active && PARRY_TUNE.whiffLock>0) player.parryCd=Math.max(player.parryCd||0,PARRY_TUNE.whiffLock); return false; }
 
   const r=best;
   const nearPlayer=bestD;
@@ -1293,14 +1311,15 @@ function parryAt(x,y,manual){
     perfect++;
     if(window.__duckMissionEvent){ window.__duckMissionEvent("parry",1); window.__duckMissionEvent("perfect",1); }
     r.vx*=1.35; r.vy*=1.35;
-    r.damage=Math.max(1,Math.round(Math.round(((player.attack||25)*(player.skillAttackMul||1))/25)*2*(player.perfectMultiplier||1)*(player.skillPerfectMul||1)*(window.__duckWeaponUpgradeMul?window.__duckWeaponUpgradeMul():1)));
+    r.damage=Math.max(1,Math.round(Math.round(((player.attack||25)*(player.skillAttackMul||1))/25)*(player.perfectMultiplier||1)*(player.skillPerfectMul||1)*(window.__duckWeaponUpgradeMul?window.__duckWeaponUpgradeMul():1)));
     message=''; messageTimer=0;
     shake=8;
   }else{
     message=''; messageTimer=0;
     shake=4;
   }
-  r.damage=Math.max(1,Math.round(r.damage*leaderDamageMul(isPerfect)));
+  r.damage=Math.max(1,Math.round(r.damage*leaderDamageMul(isPerfect)*(isPerfect?PARRY_TUNE.perfectDmg:PARRY_TUNE.normalDmg)));
+  r.pierce=isPerfect&&!r.explosive&&!!PARRY_TUNE.pierce; r.hitSet=[];
   leaderAfterParry(isPerfect);
   duckParryUntil=performance.now()+260;
   parryFxList.push({x:player.x,y:player.y,rx:r.x,ry:r.y,dx:dx/L,dy:dy/L,t:performance.now(),p:!!isPerfect,sp:Array.from({length:isPerfect?40:28},()=>({a:Math.random()*Math.PI*2,v:50+Math.random()*210,l:6+Math.random()*18,w:Math.random()<.35}))});
@@ -1730,7 +1749,7 @@ function update(dt){
 
   if(TUT.active) player.fire=Math.max(player.fire,.5); // 튜토리얼 중에는 패링에 집중하도록 자동 발사 보류
   player.fire-=dt;
-  if(player.fire<=0){player.fire=Math.max(.18,player.attackInterval/(player.skillAttackMul||1)/(player.leaderFireBoost>0?1+.20*leaderScale(leaderLevel('nyang')):1)-(level-1)*.012);shootPlayer();}
+  if(player.fire<=0){player.fire=PARRY_TUNE.autoFire*Math.max(.18,player.attackInterval/(player.skillAttackMul||1)/(player.leaderFireBoost>0?1+.20*leaderScale(leaderLevel('nyang')):1)-(level-1)*.012);shootPlayer();}
 
   for(const e of enemies){
     if(e.dead) continue;
@@ -1827,12 +1846,18 @@ function update(dt){
     if(e.telegraph>0){
       e.telegraph-=dt;
       if(e.telegraph<=0){
-        e.fire=(e.type==='boss') ? ((e.bossPhase||1)===3?.58:(e.bossPhase||1)===2?.70:.90) : (e.type==='sniper'?2.25:(e.type==='charger'?1.75:(e.type==='bomber'?3.2:(e.type==='shield'?2.5:(e.type==='tank'?2.0:(e.type==='fast'?1.15:1.55))))));
+        const baseInterval=(e.type==='boss') ? ((e.bossPhase||1)===3?.58:(e.bossPhase||1)===2?.70:.90) : (e.type==='sniper'?2.25:(e.type==='charger'?1.75:(e.type==='bomber'?3.2:(e.type==='shield'?2.5:(e.type==='tank'?2.0:(e.type==='fast'?1.15:1.55))))));
+        // V51: 10스테이지 이후 재공격 간격을 15% 늘려 투사체 밀도 완화.
+        e.fire=baseInterval*(stage>=11?1.15:1);
         enemyShoot(e);
       }
     }else{
       e.fire-=TUT.active?0:dt;
-      if(e.fire<=0) e.telegraph=e.type==='boss'?((e.bossPhase||1)===3?.28:(e.bossPhase||1)===2?.24:.32):(e.type==='sniper'?.55:(e.type==='charger'?.32:(e.type==='bomber'?.42:(stage>=10?.24:.28))));
+      if(e.fire<=0){
+        const baseWarning=e.type==='boss'?((e.bossPhase||1)===3?.28:(e.bossPhase||1)===2?.24:.32):(e.type==='sniper'?.55:(e.type==='charger'?.32:(e.type==='bomber'?.42:(stage>=10?.24:.28))));
+        // V51: 공격 전조를 20% 늘려 패링할 여유를 확보.
+        e.telegraph=baseWarning*(stage>=11?1.20:1);
+      }
     }
   }
 
@@ -1936,7 +1961,8 @@ function update(dt){
         const stageDamage=14+Math.min(34,(Math.max(1,Number(stage)||1)-1)*.70);
         const incomingDamage=Math.max(1,Math.round(stageDamage*(100/(100+Math.max(0,Number(player.defense)||0)))*leaderIncomingMul()));
           player.hp-=incomingDamage;player.inv=.55;try{window.__doldolSfx&&window.__doldolSfx.play('player_hit');}catch(e){}burst(player.x,player.y,14);
-        message='피격!';messageTimer=.28;
+        damageTexts.push({x:player.x,y:player.y-42,text:'피격 -'+incomingDamage,life:.55,vy:-36,crit:true,color:'#ff6575',fontSize:16,stroke:'rgba(55,8,16,.9)'});
+        message='';messageTimer=0;
         if(player.hp<=0){
           running=false;gate=false;message='GAME OVER';messageTimer=999;
           window.__duckBattleResultSnapshot={
@@ -1955,7 +1981,9 @@ function update(dt){
       for(const e of enemies){
         if(e.dead) continue;
         if(Math.hypot(r.x-e.x,r.y-e.y)<r.r+e.r){
-          r.life=0;hitEnemy(e,r.damage||1);
+          if(r.hitSet&&r.hitSet.includes(e)) continue;
+          if(r.pierce) r.hitSet.push(e); else r.life=0;
+          hitEnemy(e,r.damage||1);
           if(r.explosive){
             burst(e.x,e.y,26); shake=Math.max(shake,8);
             for(const e2 of enemies){ if(e2!==e&&!e2.dead&&Math.hypot(e2.x-e.x,e2.y-e.y)<80) hitEnemy(e2,Math.max(1,Math.round((r.damage||1)*.7))); }
@@ -2405,17 +2433,27 @@ function draw(){
       continue;
     }
     ctx.save();
-    ctx.globalAlpha=r.parried?.25:.16;
-    ctx.fillStyle=r.parried?'#ffdc65':'#c5ccd1';
-    ctx.beginPath();ctx.arc(r.x-r.vx*.055,r.y-r.vy*.055,r.r*1.8,0,Math.PI*2);ctx.fill();
+    const rockSize=Math.max(26,Math.min(38,(r.r||10)*2.8));
+    const rockAngle=Math.atan2(r.vy,r.vx);
+    ctx.globalAlpha=r.parried?.34:.30;
+    ctx.fillStyle=r.parried?'#ffdc65':'#ffb45d';
+    ctx.beginPath();ctx.arc(r.x-r.vx*.055,r.y-r.vy*.055,rockSize*.66,0,Math.PI*2);ctx.fill();
     ctx.globalAlpha=1;
-    ctx.translate(r.x,r.y);ctx.rotate(Math.atan2(r.vy,r.vx));
-    ctx.fillStyle=r.parried?'#ffdc65':'#9fa8ae';
-    ctx.beginPath();ctx.moveTo(-r.r*.9,-r.r*.55);ctx.lineTo(r.r*.65,-r.r);
-    ctx.lineTo(r.r,0);ctx.lineTo(r.r*.35,r.r*.8);ctx.lineTo(-r.r*.85,r.r*.55);
-    ctx.closePath();ctx.fill();
-    ctx.fillStyle='rgba(255,255,255,.25)';ctx.fillRect(-r.r*.45,-r.r*.45,r.r*.55,3);
-    if(r.parried){ctx.strokeStyle='#fff2a8';ctx.lineWidth=3;ctx.stroke();}
+    ctx.translate(r.x,r.y);ctx.rotate(rockAngle);
+    ctx.strokeStyle=r.parried?'rgba(255,232,156,.95)':'rgba(255,191,112,.88)';
+    ctx.lineWidth=4;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-rockSize*.48,0);ctx.lineTo(-rockSize*1.02,0);ctx.stroke();
+    if(enemyRockReady&&ENEMY_ROCK_IMG.naturalWidth){
+      ctx.shadowColor=r.parried?'rgba(255,210,90,.85)':'rgba(0,0,0,.48)';
+      ctx.shadowBlur=r.parried?10:5;ctx.shadowOffsetY=2;
+      ctx.drawImage(ENEMY_ROCK_IMG,-rockSize/2,-rockSize/2,rockSize,rockSize);
+      ctx.shadowBlur=0;ctx.shadowOffsetY=0;
+      if(r.parried){ctx.strokeStyle='#fff2a8';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,rockSize*.46,0,Math.PI*2);ctx.stroke();}
+    }else{
+      const rr=rockSize*.48;
+      ctx.fillStyle=r.parried?'#ffdc65':'#aab4bc';ctx.strokeStyle=r.parried?'#fff2a8':'#493b32';ctx.lineWidth=2.5;
+      ctx.beginPath();ctx.moveTo(-rr*.9,-rr*.55);ctx.lineTo(rr*.65,-rr);ctx.lineTo(rr,0);ctx.lineTo(rr*.35,rr*.8);ctx.lineTo(-rr*.85,rr*.55);ctx.closePath();ctx.fill();ctx.stroke();
+      ctx.fillStyle='rgba(255,255,255,.38)';ctx.fillRect(-rr*.45,-rr*.45,rr*.55,3);
+    }
     ctx.restore();
   }
   for(const e of enemies){
@@ -2573,8 +2611,8 @@ function draw(){
 
   for(const d of damageTexts){
     ctx.globalAlpha=Math.min(1,d.life*2);
-    ctx.fillStyle='#fff';ctx.strokeStyle='rgba(0,0,0,.55)';ctx.lineWidth=3;
-    ctx.font='900 18px system-ui';ctx.textAlign='center';
+    ctx.fillStyle=d.color||'#fff';ctx.strokeStyle=d.stroke||'rgba(0,0,0,.55)';ctx.lineWidth=d.lineWidth||3;
+    ctx.font='900 '+(d.fontSize||18)+'px system-ui';ctx.textAlign='center';
     ctx.strokeText(d.text,d.x,d.y);ctx.fillText(d.text,d.x,d.y);
     ctx.globalAlpha=1;
   }
